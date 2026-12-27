@@ -10,15 +10,19 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface BudgetDao {
 
+// Menambahkan anggaran
 @Insert
 suspend fun insert(budget: Budget)
 
+// Memperbarui anggaran
 @Update
 suspend fun update(budget: Budget)
 
+// Menghapus anggaran
 @Delete
 suspend fun delete(budget: Budget)
 
+// Mengambil anggaran berdasarkan bulan dan tahun
 @Query(
     """
     SELECT * FROM budgets
@@ -31,6 +35,7 @@ fun getBudgets(
     year: Int
 ): Flow<List<Budget>>
 
+// Mengambil anggaran berdasarkan kategori
 @Query(
     """
     SELECT * FROM budgets
@@ -46,7 +51,13 @@ suspend fun getBudget(
     year: Int
 ): Budget?
 
-@Query("SELECT * FROM budgets ORDER BY year DESC, month DESC")
+// Mengambil seluruh anggaran
+@Query(
+    """
+    SELECT * FROM budgets
+    ORDER BY year DESC, month DESC
+    """
+)
 fun getAllBudgets(): Flow<List<Budget>>
 
 }
