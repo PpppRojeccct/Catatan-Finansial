@@ -19,355 +19,758 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.Locale
 
 private val Green = Color(0xFF087F5B)
 private val Background = Color(0xFFF5F7F8)
 
-data class Transaction(
-    val title: String,
-    val category: String,
-    val amount: Long,
-    val income: Boolean
-)
-
 class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-
-        setContent {
-            FinanceApp()
-        }
-    }
+override fun onCreate(savedInstanceState: Bundle?) {
+super.onCreate(savedInstanceState)
+setContent {
+FinanceApp()
+}
+}
 }
 
 @Composable
 fun FinanceApp() {
 
-    var darkMode by remember { mutableStateOf(false) }
+val context = LocalContext.current
 
-    MaterialTheme(
-        colorScheme = if (darkMode)
-            darkColorScheme(
-                primary = Color(0xFF45D6A0),
-                background = Color(0xFF101820),
-                surface = Color(0xFF1B2730)
-            )
-        else
-            lightColorScheme(
-                primary = Green,
-                background = Background,
-                surface = Color.White
-            )
-    ) {
+val database = remember {
+    AppDatabase.getInstance(context)
+}
 
-        var selectedTab by remember { mutableIntStateOf(0) }
+val dao = remember {
+    database.transactionDao()
+}
 
-        val transactions = remember {
-            mutableStateListOf<Transaction>()
-        }
+val scope = rememberCoroutineScope()
 
-        var showDialog by remember {
-            mutableStateOf(false)
-        }
+val transactions by dao.getAll()
+    .collectAsState(initial = emptyList())
 
-        val income = transactions
-            .filter { it.income }
-            .sumOf { it.amount }
+var darkMode by remember {
+    mutableStateOf(false)
+}
 
-        val expense = transactions
-            .filter { !it.income }
-            .sumOf { it.amount }
+var selectedTab by remember {
+    mutableIntStateOf(0)
+}
 
-        val balance = income - expense
+var showDialog by remember {
+    mutableStateOf(false)
+}
 
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
+val income = transactions
+    .filter { it.income }
+    .sumOf { it.amount }
 
-            bottomBar = {
-                NavigationBar {
+val expense = transactions
+    .filter { !it.income }
+    .sumOf { it.amount }
 
-                    val menus = listOf(
-                        "Beranda",
-                        "Transaksi",
-                        "Statistik",
-                        "Dompet",
-                        "Profil"
-                    )
+val balance = income - expense
 
-                    val icons = listOf(
-                        Icons.Default.Home,
-                        Icons.Default.Receipt,
-                        Icons.Default.BarChart,
-                        Icons.Default.AccountBalanceWallet,
-                        Icons.Default.Person
-                    )
+MaterialTheme(
+    colorScheme = if (darkMode) {
+        darkColorScheme(
+            primary = Color(0xFF45D6A0),
+            background = Color(0xFF101820),
+            surface = Color(0xFF1B2730)
+        )
+    } else {
+        lightColorScheme(
+            primary = Green,
+            background = Background,
+            surface = Color.White
+        )
+    }
+) {
 
-                    menus.forEachIndexed { index, title ->
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
 
-                        NavigationBarItem(
-                            selected = selectedTab == index,
-                            onClick = { selectedTab = index },
-                            icon = {
-                                Icon(icons[index], contentDescription = title)
-                            },
-                            label = { Text(title) }
-                        )
-                    }
-                }
-            },
+        bottomBar = {
 
-            floatingActionButton = {
-                if (selectedTab == 0 || selectedTab == 1) {
-                    FloatingActionButton(
-                        onClick = { showDialog = true },
-                        containerColor = Green,
-                        contentColor = Color.White
-                    ) {
-                        Icon(
-                            Icons.Default.Add,
-                            contentDescription = "Tambah transaksi"
-                        )
-                    }
-                }
-            }
+            NavigationBar {
 
-        ) { padding ->
-
-            when (selectedTab) {
-
-                0 -> Dashboard(
-                    balance,
-                    income,
-                    expense,
-                    transactions,
-                    Modifier.padding(padding)
-                )
-
-                1 -> TransactionPage(
-                    transactions,
-                    Modifier.padding(padding)
-                )
-
-                2 -> SimplePage(
+                val menus = listOf(
+                    "Beranda",
+                    "Transaksi",
                     "Statistik",
-                    "Laporan dan grafik keuangan",
-                    Modifier.padding(padding)
-                )
-
-                3 -> SimplePage(
                     "Dompet",
-                    "Kelola uang tunai, rekening dan e-wallet",
-                    Modifier.padding(padding)
+                    "Profil"
                 )
 
-                4 -> SettingsPage(
-                    darkMode,
-                    { darkMode = it },
-                    Modifier.padding(padding)
+                val icons = listOf(
+                    Icons.Default.Home,
+                    Icons.Default.Receipt,
+                    Icons.Default.BarChart,
+                    Icons.Default.AccountBalanceWallet,
+                    Icons.Default.Person
                 )
+
+                menus.forEachIndexed { index, title ->
+
+                    NavigationBarItem(
+                        selected = selectedTab == index,
+                        onClick = {
+                            selectedTab = index
+                        },
+                        icon = {
+                            Icon(
+                                icons[index],
+                                contentDescription = title
+                            )
+                        },
+                        label = {
+                            Text(title)
+                        }
+                    )
+                }
+            }
+        },
+
+        floatingActionButton = {
+
+            if (selectedTab == 0 || selectedTab == 1) {
+
+                FloatingActionButton(
+                    onClick = {
+                        showDialog = true
+                    },
+                    containerColor = Green,
+                    contentColor = Color.White
+                ) {
+                    Icon(
+                        Icons.Default.Add,
+                        contentDescription = "Tambah transaksi"
+                    )
+                }
             }
         }
 
-        if (showDialog) {
-            AddTransactionDialog(
-                onDismiss = { showDialog = false },
-                onSave = { transaction ->
-                    transactions.add(0, transaction)
-                    showDialog = false
-                }
+    ) { padding ->
+
+        when (selectedTab) {
+
+            0 -> Dashboard(
+                balance,
+                income,
+                expense,
+                transactions,
+                Modifier.padding(padding)
+            )
+
+            1 -> TransactionPage(
+                transactions,
+                Modifier.padding(padding)
+            )
+
+            2 -> StatisticsPage(
+                income,
+                expense,
+                Modifier.padding(padding)
+            )
+
+            3 -> SimplePage(
+                "Dompet",
+                "Kelola uang tunai, rekening dan e-wallet",
+                Modifier.padding(padding)
+            )
+
+            4 -> SettingsPage(
+                darkMode,
+                { darkMode = it },
+                Modifier.padding(padding)
             )
         }
     }
+
+    if (showDialog) {
+
+        AddTransactionDialog(
+
+            onDismiss = {
+                showDialog = false
+            },
+
+            onSave = { transaction ->
+
+                scope.launch {
+                    dao.insert(transaction)
+                }
+
+                showDialog = false
+            }
+        )
+    }
+}
+
 }
 
 @Composable
 fun Dashboard(
-    balance: Long,
-    income: Long,
-    expense: Long,
-    transactions: List<Transaction>,
-    modifier: Modifier = Modifier
+balance: Long,
+income: Long,
+expense: Long,
+transactions: List<Transaction>,
+modifier: Modifier = Modifier
 ) {
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
-    ) {
+LazyColumn(
+    modifier = modifier.fillMaxSize(),
+    contentPadding = PaddingValues(20.dp),
+    verticalArrangement = Arrangement.spacedBy(18.dp)
+) {
 
-        item {
-            Text(
-                "CATATAN FINANSIAL",
-                fontSize = 13.sp,
-                color = Green,
-                fontWeight = FontWeight.Bold
+    item {
+
+        Text(
+            "CATATAN FINANSIAL",
+            fontSize = 13.sp,
+            color = Green,
+            fontWeight = FontWeight.Bold
+        )
+
+        Text(
+            "Dashboard",
+            fontSize = 27.sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
+
+    item {
+
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = Green
+            ),
+            shape = RoundedCornerShape(22.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+
+            Column(
+                modifier = Modifier.padding(24.dp)
+            ) {
+
+                Text(
+                    "TOTAL SALDO",
+                    color = Color.White.copy(alpha = 0.8f)
+                )
+
+                Spacer(Modifier.height(12.dp))
+
+                Text(
+                    rupiah(balance),
+                    color = Color.White,
+                    fontSize = 29.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Spacer(Modifier.height(18.dp))
+
+                Text(
+                    "Keuangan pribadi Anda",
+                    color = Color.White.copy(alpha = 0.8f)
+                )
+            }
+        }
+    }
+
+    item {
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+
+            SummaryCard(
+                "Pemasukan",
+                income,
+                Color(0xFF168B61),
+                Modifier.weight(1f)
             )
 
-            Text(
-                "Dashboard",
-                fontSize = 27.sp,
-                fontWeight = FontWeight.Bold
+            SummaryCard(
+                "Pengeluaran",
+                expense,
+                Color(0xFFE45B63),
+                Modifier.weight(1f)
             )
         }
+    }
+
+    item {
+
+        Text(
+            "Transaksi Terbaru",
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
+
+    if (transactions.isEmpty()) {
 
         item {
+
             Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = Green
-                ),
-                shape = RoundedCornerShape(22.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
 
                 Column(
-                    modifier = Modifier.padding(24.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(25.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
 
-                    Text(
-                        "TOTAL SALDO",
-                        color = Color.White.copy(alpha = 0.8f)
+                    Icon(
+                        Icons.Default.Receipt,
+                        contentDescription = null,
+                        tint = Green,
+                        modifier = Modifier.size(40.dp)
                     )
 
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(10.dp))
+
+                    Text("Belum ada transaksi")
 
                     Text(
-                        rupiah(balance),
-                        color = Color.White,
-                        fontSize = 29.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Spacer(Modifier.height(18.dp))
-
-                    Text(
-                        "Keuangan pribadi Anda",
-                        color = Color.White.copy(alpha = 0.8f)
+                        "Tekan tombol + untuk mencatat transaksi.",
+                        fontSize = 12.sp
                     )
                 }
             }
         }
 
-        item {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+    } else {
 
-                SummaryCard(
-                    "Pemasukan",
-                    income,
-                    Color(0xFF168B61),
-                    Modifier.weight(1f)
-                )
-
-                SummaryCard(
-                    "Pengeluaran",
-                    expense,
-                    Color(0xFFE45B63),
-                    Modifier.weight(1f)
-                )
-            }
-        }
-
-        item {
-            Text(
-                "Transaksi Terbaru",
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        if (transactions.isEmpty()) {
-
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface
-                    )
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(25.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(
-                            Icons.Default.Receipt,
-                            contentDescription = null,
-                            tint = Green,
-                            modifier = Modifier.size(40.dp)
-                        )
-
-                        Spacer(Modifier.height(10.dp))
-
-                        Text("Belum ada transaksi")
-
-                        Text(
-                            "Tekan tombol + untuk mencatat transaksi.",
-                            fontSize = 12.sp
-                        )
-                    }
-                }
-            }
-
-        } else {
-
-            items(transactions) { transaction ->
-                TransactionItem(transaction)
-            }
+        items(transactions.take(10)) {
+            TransactionItem(it)
         }
     }
+}
+
 }
 
 @Composable
 fun SummaryCard(
-    title: String,
-    amount: Long,
-    color: Color,
-    modifier: Modifier = Modifier
+title: String,
+amount: Long,
+color: Color,
+modifier: Modifier = Modifier
 ) {
 
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(18.dp)
+Card(
+    modifier = modifier,
+    shape = RoundedCornerShape(18.dp)
+) {
+
+    Column(
+        modifier = Modifier.padding(16.dp)
     ) {
 
-        Column(
-            modifier = Modifier.padding(16.dp)
+        Text(title, fontSize = 13.sp)
+
+        Spacer(Modifier.height(8.dp))
+
+        Text(
+            rupiah(amount),
+            fontWeight = FontWeight.Bold,
+            color = color,
+            fontSize = 17.sp
+        )
+    }
+}
+
+}
+
+@Composable
+fun TransactionItem(
+transaction: Transaction
+) {
+
+Card(
+    modifier = Modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(16.dp)
+) {
+
+    Row(
+        modifier = Modifier.padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .background(
+                    if (transaction.income)
+                        Color(0xFFE0F5EA)
+                    else
+                        Color(0xFFFFE7E8),
+                    CircleShape
+                ),
+            contentAlignment = Alignment.Center
         ) {
 
-            Text(title, fontSize = 13.sp)
+            Icon(
+                if (transaction.income)
+                    Icons.Default.ArrowDownward
+                else
+                    Icons.Default.ArrowUpward,
+                contentDescription = null,
+                tint = if (transaction.income)
+                    Green
+                else
+                    Color.Red
+            )
+        }
 
-            Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.width(12.dp))
+
+        Column(
+            modifier = Modifier.weight(1f)
+        ) {
 
             Text(
-                rupiah(amount),
-                fontWeight = FontWeight.Bold,
-                color = color,
-                fontSize = 17.sp
+                transaction.title,
+                fontWeight = FontWeight.Bold
             )
+
+            Text(
+                transaction.category,
+                fontSize = 12.sp
+            )
+        }
+
+        Text(
+            (if (transaction.income) "+" else "-") +
+                rupiah(transaction.amount),
+            color = if (transaction.income)
+                Green
+            else
+                Color.Red,
+            fontWeight = FontWeight.Bold,
+            fontSize = 13.sp
+        )
+    }
+}
+
+}
+
+@Composable
+fun TransactionPage(
+transactions: List<Transaction>,
+modifier: Modifier = Modifier
+) {
+
+Column(
+    modifier = modifier
+        .fillMaxSize()
+        .padding(20.dp)
+) {
+
+    Text(
+        "Riwayat Transaksi",
+        fontSize = 25.sp,
+        fontWeight = FontWeight.Bold
+    )
+
+    Spacer(Modifier.height(18.dp))
+
+    if (transactions.isEmpty()) {
+
+        Text("Belum ada transaksi.")
+
+    } else {
+
+        LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+
+            items(transactions) {
+                TransactionItem(it)
+            }
         }
     }
 }
 
+}
+
 @Composable
-fun TransactionItem(transaction: Transaction) {
+fun AddTransactionDialog(
+onDismiss: () -> Unit,
+onSave: (Transaction) -> Unit
+) {
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp)
-    ) {
+var title by remember {
+    mutableStateOf("")
+}
 
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
+var category by remember {
+    mutableStateOf("")
+}
+
+var amount by remember {
+    mutableStateOf("")
+}
+
+var isIncome by remember {
+    mutableStateOf(true)
+}
+
+AlertDialog(
+    onDismissRequest = onDismiss,
+
+    title = {
+        Text("Tambah Transaksi")
+    },
+
+    text = {
+
+        Column(
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
 
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
+            Row {
+
+                FilterChip(
+                    selected = isIncome,
+                    onClick = {
+                        isIncome = true
+                    },
+                    label = {
+                        Text("Pemasukan")
+                    }
+                )
+
+                Spacer(Modifier.width(8.dp))
+
+                FilterChip(
+                    selected = !isIncome,
+                    onClick = {
+                        isIncome = false
+                    },
+                    label = {
+                        Text("Pengeluaran")
+                    }
+                )
+            }
+
+            OutlinedTextField(
+                value = title,
+                onValueChange = {
+                    title = it
+                },
+                label = {
+                    Text("Nama transaksi")
+                },
+                singleLine = true
+            )
+
+            OutlinedTextField(
+                value = category,
+                onValueChange = {
+                    category = it
+                },
+                label = {
+                    Text("Kategori")
+                },
+                singleLine = true
+            )
+
+            OutlinedTextField(
+                value = amount,
+                onValueChange = {
+                    amount = it.filter(Char::isDigit)
+                },
+                label = {
+                    Text("Nominal Rupiah")
+                },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Number
+                ),
+                singleLine = true
+            )
+        }
+    },
+
+    confirmButton = {
+
+        TextButton(
+            onClick = {
+
+                val value = amount.toLongOrNull()
+
+                if (
+                    title.isNotBlank() &&
+                    category.isNotBlank() &&
+                    value != null &&
+                    value > 0
+                ) {
+
+                    onSave(
+                        Transaction(
+                            title = title,
+                            category = category,
+                            amount = value,
+                            income = isIncome
+                        )
+                    )
+                }
+            }
+        ) {
+            Text("Simpan")
+        }
+    },
+
+    dismissButton = {
+
+        TextButton(onClick = onDismiss) {
+            Text("Batal")
+        }
+    }
+)
+
+}
+
+@Composable
+fun StatisticsPage(
+income: Long,
+expense: Long,
+modifier: Modifier = Modifier
+) {
+
+Column(
+    modifier = modifier
+        .fillMaxSize()
+        .padding(24.dp)
+) {
+
+    Text(
+        "Statistik Keuangan",
+        fontSize = 25.sp,
+        fontWeight = FontWeight.Bold
+    )
+
+    Spacer(Modifier.height(25.dp))
+
+    SummaryCard(
+        "Total Pemasukan",
+        income,
+        Green
+    )
+
+    Spacer(Modifier.height(12.dp))
+
+    SummaryCard(
+        "Total Pengeluaran",
+        expense,
+        Color.Red
+    )
+
+    Spacer(Modifier.height(20.dp))
+
+    Text(
+        "Saldo bersih: ${rupiah(income - expense)}",
+        fontWeight = FontWeight.Bold
+    )
+}
+
+}
+
+@Composable
+fun SimplePage(
+title: String,
+description: String,
+modifier: Modifier = Modifier
+) {
+
+Column(
+    modifier = modifier
+        .fillMaxSize()
+        .padding(24.dp)
+) {
+
+    Text(
+        title,
+        fontSize = 26.sp,
+        fontWeight = FontWeight.Bold
+    )
+
+    Spacer(Modifier.height(10.dp))
+
+    Text(description)
+
+    Spacer(Modifier.height(15.dp))
+
+    Text(
+        "Fitur ini akan dikembangkan pada tahap berikutnya.",
+        color = Green
+    )
+}
+
+}
+
+@Composable
+fun SettingsPage(
+darkMode: Boolean,
+onDarkModeChange: (Boolean) -> Unit,
+modifier: Modifier = Modifier
+) {
+
+Column(
+    modifier = modifier
+        .fillMaxSize()
+        .padding(24.dp)
+) {
+
+    Text(
+        "Pengaturan",
+        fontSize = 26.sp,
+        fontWeight = FontWeight.Bold
+    )
+
+    Spacer(Modifier.height(20.dp))
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+
+        Text(
+            "Dark Mode",
+            modifier = Modifier.weight(1f)
+        )
+
+        Switch(
+            checked = darkMode,
+            onCheckedChange = onDarkModeChange
+        )
+    }
+
+    Spacer(Modifier.height(20.dp))
+
+    Text("Catatan Finansial v1.0")
+}
+
+}
+
+fun rupiah(amount: Long): String {
+
+return NumberFormat
+    .getCurrencyInstance(Locale("id", "ID"))
+    .format(amount)
+    .replace(",00", "")
+
+}42.dp)
                     .background(
                         if (transaction.income)
                             Color(0xFFE0F5EA)
