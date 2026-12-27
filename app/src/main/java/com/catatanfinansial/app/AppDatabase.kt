@@ -9,19 +9,43 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
 entities = [
-Transaction::class
+Transaction::class,
+Budget::class
 ],
-version = 1,
+version = 2,
 exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
 
 abstract fun transactionDao(): TransactionDao
 
+abstract fun budgetDao(): BudgetDao
+
 companion object {
 
     @Volatile
     private var INSTANCE: AppDatabase? = null
+
+    private val MIGRATION_1_2 = object : Migration(1, 2) {
+
+        override fun migrate(
+            database: SupportSQLiteDatabase
+        ) {
+
+            database.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS budgets (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    category TEXT NOT NULL,
+                    amount INTEGER NOT NULL,
+                    month INTEGER NOT NULL,
+                    year INTEGER NOT NULL,
+                    createdAt INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+        }
+    }
 
     fun getInstance(context: Context): AppDatabase {
 
@@ -32,6 +56,7 @@ companion object {
                 AppDatabase::class.java,
                 "finance_database"
             )
+                .addMigrations(MIGRATION_1_2)
                 .build()
 
             INSTANCE = instance
