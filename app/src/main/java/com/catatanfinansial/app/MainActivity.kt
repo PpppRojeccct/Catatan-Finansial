@@ -30,7 +30,7 @@ import java.util.Locale
 private val Green = Color(0xFF087F5B)
 private val Background = Color(0xFFF5F7F8)
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
