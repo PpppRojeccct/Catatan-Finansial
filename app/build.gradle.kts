@@ -34,6 +34,36 @@ kotlinOptions {
 
 dependencies {
 
+    implementation(
+        "androidx.activity:activity-compose:1.12.2"
+    )
+
+    implementation(
+        "androidx.compose.material3:material3"
+    )
+
+    implementation(
+        "androidx.compose.ui:ui"
+    )
+
+    implementation(
+        "androidx.compose.ui:ui-tooling-preview"
+    )
+
+    implementation(
+        "androidx.lifecycle:lifecycle-runtime-compose:2.10.0"
+    )
+
+    implementation(
+        "androidx.room:room-runtime:2.8.4"
+    )
+
+    implementation(
+        "androidx.room:room-ktx:2.8.4"
+    )
+
+}
+
 // Jetpack Compose
 implementation(platform("androidx.compose:compose-bom:2024.12.01"))
 
