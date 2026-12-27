@@ -15,6 +15,7 @@ Budget::class
 version = 2,
 exportSchema = false
 )
+
 abstract class AppDatabase : RoomDatabase() {
 
 abstract fun transactionDao(): TransactionDao
@@ -51,17 +52,26 @@ companion object {
 
         return INSTANCE ?: synchronized(this) {
 
-            val instance = Room.databaseBuilder(
+            INSTANCE ?: Room.databaseBuilder(
                 context.applicationContext,
                 AppDatabase::class.java,
                 "finance_database"
             )
                 .addMigrations(MIGRATION_1_2)
                 .build()
+                .also {
+                    INSTANCE = it
+                }
+        }
+    }
 
-            INSTANCE = instance
+    fun closeInstance() {
 
-            instance
+        synchronized(this) {
+
+            INSTANCE?.close()
+
+            INSTANCE = null
         }
     }
 }
