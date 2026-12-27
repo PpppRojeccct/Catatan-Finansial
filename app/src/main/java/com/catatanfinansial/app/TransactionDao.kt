@@ -10,30 +10,37 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface TransactionDao {
 
+// Menambahkan transaksi
 @Insert
 suspend fun insert(transaction: Transaction)
 
+// Memperbarui transaksi
 @Update
 suspend fun update(transaction: Transaction)
 
+// Menghapus transaksi
 @Delete
 suspend fun delete(transaction: Transaction)
 
+// Mengambil seluruh transaksi
 @Query(
     "SELECT * FROM transactions ORDER BY timestamp DESC"
 )
 fun getAll(): Flow<List<Transaction>>
 
+// Menghitung total pemasukan
 @Query(
-    "SELECT SUM(amount) FROM transactions WHERE income = 1"
+    "SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE income = 1"
 )
 fun getTotalIncome(): Flow<Long?>
 
+// Menghitung total pengeluaran
 @Query(
-    "SELECT SUM(amount) FROM transactions WHERE income = 0"
+    "SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE income = 0"
 )
 fun getTotalExpense(): Flow<Long?>
 
+// Mencari transaksi
 @Query(
     """
     SELECT * FROM transactions
@@ -46,6 +53,7 @@ fun searchTransactions(
     keyword: String
 ): Flow<List<Transaction>>
 
+// Mengambil transaksi berdasarkan jenis
 @Query(
     """
     SELECT * FROM transactions
@@ -57,6 +65,7 @@ fun getByType(
     isIncome: Boolean
 ): Flow<List<Transaction>>
 
+// Mengambil transaksi berdasarkan kategori
 @Query(
     """
     SELECT * FROM transactions
@@ -68,6 +77,7 @@ fun getByCategory(
     category: String
 ): Flow<List<Transaction>>
 
+// Mengambil transaksi berdasarkan tanggal
 @Query(
     """
     SELECT * FROM transactions
