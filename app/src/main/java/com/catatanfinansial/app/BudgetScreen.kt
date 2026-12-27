@@ -1,17 +1,16 @@
 package com.catatanfinansial.app
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.Calendar
@@ -27,8 +26,6 @@ database: AppDatabase,
 transactions: List<Transaction>
 ) {
 
-val context = LocalContext.current
-
 val calendar = Calendar.getInstance()
 
 var selectedMonth by remember {
@@ -39,7 +36,11 @@ var selectedYear by remember {
     mutableIntStateOf(calendar.get(Calendar.YEAR))
 }
 
-val budgets by database.budgetDao()
+val dao = remember(database) {
+    database.budgetDao()
+}
+
+val budgets by dao
     .getBudgets(selectedMonth, selectedYear)
     .collectAsState(initial = emptyList())
 
@@ -61,6 +62,14 @@ var editingBudget by remember {
     mutableStateOf<Budget?>(null)
 }
 
+var deletingBudget by remember {
+    mutableStateOf<Budget?>(null)
+}
+
+var errorMessage by remember {
+    mutableStateOf("")
+}
+
 val categories = listOf(
     "Makanan",
     "Transportasi",
@@ -72,16 +81,16 @@ val categories = listOf(
     "Lainnya"
 )
 
-val formatter = NumberFormat.getCurrencyInstance(
-    Locale("id", "ID")
-)
+val formatter = remember {
+    NumberFormat.getCurrencyInstance(Locale("id", "ID"))
+}
 
 fun expenseForCategory(category: String): Long {
 
     return transactions
         .filter {
             !it.income &&
-            it.category == category
+            it.category.equals(category, ignoreCase = true)
         }
         .filter {
 
@@ -92,10 +101,14 @@ fun expenseForCategory(category: String): Long {
             date.get(Calendar.MONTH) + 1 == selectedMonth &&
             date.get(Calendar.YEAR) == selectedYear
         }
-        .sumOf { it.amount }
+        .sumOf {
+            it.amount
+        }
 }
 
-val totalBudget = budgets.sumOf { it.amount }
+val totalBudget = budgets.sumOf {
+    it.amount
+}
 
 val totalExpense = budgets.sumOf {
     expenseForCategory(it.category)
@@ -106,36 +119,35 @@ val remaining = totalBudget - totalExpense
 LazyColumn(
     modifier = Modifier
         .fillMaxSize()
-        .background(Color(0xFFF4F8F6))
         .padding(16.dp),
-    verticalArrangement = Arrangement.spacedBy(15.dp)
+    contentPadding = PaddingValues(bottom = 24.dp),
+    verticalArrangement = Arrangement.spacedBy(14.dp)
 ) {
 
     item {
 
         Text(
             "Anggaran Keuangan",
-            fontSize = 23.sp,
+            fontSize = 25.sp,
             fontWeight = FontWeight.Bold
         )
 
         Text(
             "Atur dan pantau pengeluaran bulananmu.",
-            fontSize = 13.sp,
-            color = Color.Gray
+            color = Color.Gray,
+            fontSize = 13.sp
         )
     }
 
     item {
 
         Card(
-            colors = CardDefaults.cardColors(
-                containerColor = Color.White
-            )
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp)
         ) {
 
             Column(
-                Modifier.padding(18.dp)
+                Modifier.padding(16.dp)
             ) {
 
                 Text(
@@ -146,18 +158,15 @@ LazyColumn(
                 Spacer(Modifier.height(12.dp))
 
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
 
-                    Button(
+                    OutlinedButton(
                         onClick = {
 
                             val date = Calendar.getInstance().apply {
-                                set(
-                                    selectedYear,
-                                    selectedMonth - 2,
-                                    1
-                                )
+                                set(selectedYear, selectedMonth - 2, 1)
                             }
 
                             selectedMonth =
@@ -172,20 +181,15 @@ LazyColumn(
 
                     Text(
                         "${monthNameBudget(selectedMonth)} $selectedYear",
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(top = 13.dp)
+                        modifier = Modifier.padding(top = 13.dp),
+                        fontWeight = FontWeight.Bold
                     )
 
-                    Button(
+                    OutlinedButton(
                         onClick = {
 
                             val date = Calendar.getInstance().apply {
-                                set(
-                                    selectedYear,
-                                    selectedMonth,
-                                    1
-                                )
+                                set(selectedYear, selectedMonth, 1)
                             }
 
                             selectedMonth =
@@ -219,11 +223,7 @@ LazyColumn(
         BudgetSummary(
             title = "Sisa Anggaran",
             amount = formatter.format(remaining),
-            color = if (remaining >= 0) {
-                BudgetGreen
-            } else {
-                BudgetRed
-            }
+            color = if (remaining >= 0) BudgetGreen else BudgetRed
         )
     }
 
@@ -231,9 +231,11 @@ LazyColumn(
 
         Button(
             onClick = {
+
                 editingBudget = null
                 selectedCategory = "Makanan"
                 amountText = ""
+                errorMessage = ""
                 showDialog = true
             },
             modifier = Modifier
@@ -251,7 +253,7 @@ LazyColumn(
 
         Text(
             "Anggaran Berdasarkan Kategori",
-            fontSize = 18.sp,
+            fontSize = 19.sp,
             fontWeight = FontWeight.Bold
         )
     }
@@ -265,108 +267,104 @@ LazyColumn(
                 color = Color.Gray
             )
         }
-    }
 
-    items(budgets.size) { index ->
+    } else {
 
-        val budget = budgets[index]
+        items(
+            budgets,
+            key = { it.id }
+        ) { budget ->
 
-        val spent = expenseForCategory(
-            budget.category
-        )
+            val spent = expenseForCategory(budget.category)
 
-        val progress = if (budget.amount > 0) {
-            (spent.toFloat() / budget.amount.toFloat())
-                .coerceAtLeast(0f)
-        } else {
-            0f
-        }
+            val progress = if (budget.amount > 0) {
+                (spent.toFloat() / budget.amount.toFloat())
+                    .coerceIn(0f, 1f)
+            } else {
+                0f
+            }
 
-        val progressColor = when {
-            progress >= 1f -> BudgetRed
-            progress >= 0.8f -> BudgetOrange
-            else -> BudgetGreen
-        }
+            val progressColor = when {
+                spent >= budget.amount -> BudgetRed
+                progress >= 0.8f -> BudgetOrange
+                else -> BudgetGreen
+            }
 
-        Card(
-            colors = CardDefaults.cardColors(
-                containerColor = Color.White
-            )
-        ) {
-
-            Column(
-                Modifier.padding(16.dp)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp)
             ) {
 
-                Text(
-                    budget.category,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Spacer(Modifier.height(8.dp))
-
-                Text(
-                    "${formatter.format(spent)} / ${formatter.format(budget.amount)}",
-                    fontSize = 13.sp
-                )
-
-                Spacer(Modifier.height(10.dp))
-
-                LinearProgressIndicator(
-                    progress = {
-                        progress.coerceIn(0f, 1f)
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(9.dp),
-                    color = progressColor,
-                    trackColor = Color(0xFFEEEEEE)
-                )
-
-                Spacer(Modifier.height(8.dp))
-
-                Text(
-                    when {
-                        progress >= 1f ->
-                            "Anggaran telah habis!"
-
-                        progress >= 0.8f ->
-                            "Peringatan: Anggaran mencapai 80%."
-
-                        else ->
-                            "Sisa: ${formatter.format(budget.amount - spent)}"
-                    },
-                    color = progressColor,
-                    fontSize = 12.sp
-                )
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                Column(
+                    Modifier.padding(16.dp)
                 ) {
 
-                    TextButton(
-                        onClick = {
+                    Text(
+                        budget.category,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 17.sp
+                    )
 
-                            editingBudget = budget
-                            selectedCategory = budget.category
-                            amountText = budget.amount.toString()
-                            showDialog = true
-                        }
-                    ) {
-                        Text("Edit")
-                    }
+                    Spacer(Modifier.height(8.dp))
 
-                    TextButton(
-                        onClick = {
-                            scope.launch {
-                                database.budgetDao().delete(budget)
+                    Text(
+                        "${formatter.format(spent)} / ${formatter.format(budget.amount)}",
+                        fontSize = 13.sp
+                    )
+
+                    Spacer(Modifier.height(10.dp))
+
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(9.dp),
+                        color = progressColor,
+                        trackColor = Color.LightGray
+                    )
+
+                    Spacer(Modifier.height(8.dp))
+
+                    Text(
+                        when {
+                            spent >= budget.amount ->
+                                "Anggaran telah habis atau terlampaui!"
+
+                            progress >= 0.8f ->
+                                "Peringatan: Anggaran mencapai 80%."
+
+                            else ->
+                                "Sisa: ${formatter.format(budget.amount - spent)}"
+                        },
+                        color = progressColor,
+                        fontSize = 12.sp
+                    )
+
+                    Row {
+
+                        TextButton(
+                            onClick = {
+
+                                editingBudget = budget
+                                selectedCategory = budget.category
+                                amountText = budget.amount.toString()
+                                errorMessage = ""
+                                showDialog = true
                             }
+                        ) {
+                            Text("Edit")
                         }
-                    ) {
-                        Text(
-                            "Hapus",
-                            color = BudgetRed
-                        )
+
+                        TextButton(
+                            onClick = {
+                                deletingBudget = budget
+                            }
+                        ) {
+                            Text(
+                                "Hapus",
+                                color = BudgetRed
+                            )
+                        }
                     }
                 }
             }
@@ -377,18 +375,20 @@ LazyColumn(
 if (showDialog) {
 
     AlertDialog(
+
         onDismissRequest = {
             showDialog = false
         },
+
         title = {
             Text(
-                if (editingBudget == null) {
+                if (editingBudget == null)
                     "Tambah Anggaran"
-                } else {
+                else
                     "Edit Anggaran"
-                }
             )
         },
+
         text = {
 
             Column {
@@ -400,6 +400,267 @@ if (showDialog) {
                 }
 
                 Box {
+
+                    OutlinedButton(
+                        onClick = {
+                            expanded = true
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(selectedCategory)
+                    }
+
+                    DropdownMenu(
+                        expanded = expanded,
+                        onDismissRequest = {
+                            expanded = false
+                        }
+                    ) {
+
+                        categories.forEach { category ->
+
+                            DropdownMenuItem(
+                                text = {
+                                    Text(category)
+                                },
+                                onClick = {
+                                    selectedCategory = category
+                                    expanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                OutlinedTextField(
+                    value = amountText,
+                    onValueChange = {
+                        amountText = it.filter(Char::isDigit)
+                    },
+                    label = {
+                        Text("Jumlah anggaran (Rupiah)")
+                    },
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
+                    ),
+                    singleLine = true
+                )
+
+                if (errorMessage.isNotEmpty()) {
+
+                    Text(
+                        errorMessage,
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        },
+
+        confirmButton = {
+
+            TextButton(
+                onClick = {
+
+                    val amount = amountText.toLongOrNull()
+
+                    if (amount == null || amount <= 0) {
+
+                        errorMessage = "Masukkan nominal yang valid."
+
+                    } else {
+
+                        scope.launch {
+
+                            val existing = dao.getBudget(
+                                selectedCategory,
+                                selectedMonth,
+                                selectedYear
+                            )
+
+                            if (
+                                editingBudget != null &&
+                                existing != null &&
+                                existing.id != editingBudget!!.id
+                            ) {
+
+                                errorMessage =
+                                    "Kategori ini sudah memiliki anggaran."
+
+                            } else if (
+                                editingBudget != null &&
+                                editingBudget!!.category != selectedCategory &&
+                                existing != null
+                            ) {
+
+                                errorMessage =
+                                    "Kategori tujuan sudah memiliki anggaran."
+
+                            } else {
+
+                                if (editingBudget != null) {
+
+                                    dao.update(
+                                        editingBudget!!.copy(
+                                            category = selectedCategory,
+                                            amount = amount
+                                        )
+                                    )
+
+                                } else if (existing != null) {
+
+                                    dao.update(
+                                        existing.copy(
+                                            amount = amount
+                                        )
+                                    )
+
+                                } else {
+
+                                    dao.insert(
+                                        Budget(
+                                            category = selectedCategory,
+                                            amount = amount,
+                                            month = selectedMonth,
+                                            year = selectedYear
+                                        )
+                                    )
+                                }
+
+                                showDialog = false
+                                editingBudget = null
+                            }
+                        }
+                    }
+                }
+            ) {
+                Text("Simpan")
+            }
+        },
+
+        dismissButton = {
+
+            TextButton(
+                onClick = {
+                    showDialog = false
+                }
+            ) {
+                Text("Batal")
+            }
+        }
+    )
+}
+
+deletingBudget?.let { budget ->
+
+    AlertDialog(
+
+        onDismissRequest = {
+            deletingBudget = null
+        },
+
+        title = {
+            Text("Hapus Anggaran?")
+        },
+
+        text = {
+            Text(
+                "Anggaran ${budget.category} akan dihapus."
+            )
+        },
+
+        confirmButton = {
+
+            TextButton(
+                onClick = {
+
+                    scope.launch {
+                        dao.delete(budget)
+                    }
+
+                    deletingBudget = null
+                }
+            ) {
+                Text(
+                    "Hapus",
+                    color = BudgetRed
+                )
+            }
+        },
+
+        dismissButton = {
+
+            TextButton(
+                onClick = {
+                    deletingBudget = null
+                }
+            ) {
+                Text("Batal")
+            }
+        }
+    )
+}
+
+}
+
+@Composable
+private fun BudgetSummary(
+title: String,
+amount: String,
+color: Color
+) {
+
+Card(
+    modifier = Modifier
+        .fillMaxWidth()
+        .padding(vertical = 4.dp)
+) {
+
+    Column(
+        Modifier.padding(16.dp)
+    ) {
+
+        Text(
+            title,
+            color = Color.Gray,
+            fontSize = 12.sp
+        )
+
+        Spacer(Modifier.height(6.dp))
+
+        Text(
+            amount,
+            color = color,
+            fontWeight = FontWeight.Bold,
+            fontSize = 19.sp
+        )
+    }
+}
+
+}
+
+private fun monthNameBudget(month: Int): String {
+
+return listOf(
+    "Januari",
+    "Februari",
+    "Maret",
+    "April",
+    "Mei",
+    "Juni",
+    "Juli",
+    "Agustus",
+    "September",
+    "Oktober",
+    "November",
+    "Desember"
+).getOrElse(month - 1) {
+    "Tidak diketahui"
+}
+
+}                Box {
 
                     OutlinedButton(
                         onClick = {
